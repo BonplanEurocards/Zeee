@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal Production France - AI</title>
+    <style>
+        body { background: #050505; color: #fff; font-family: 'Inter', sans-serif; margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .studio-rack {
+            width: 100%; max-width: 500px; background: #1a1a1a; border: 3px solid #333;
+            border-radius: 20px; padding: 25px; box-shadow: 0 0 50px rgba(0,255,136,0.15);
+        }
+        .header { text-align: center; border-bottom: 2px solid #00ff88; margin-bottom: 25px; padding-bottom: 10px; }
+        .header h1 { margin: 0; font-size: 1.4rem; color: #00ff88; letter-spacing: 5px; }
+        
+        .module { background: #222; border: 1px solid #333; border-radius: 12px; padding: 18px; margin-bottom: 20px; }
+        .label { font-size: 0.7rem; color: #00ff88; text-transform: uppercase; margin-bottom: 10px; display: block; font-weight: bold; }
+        
+        .screen { background: #000; border: 1px solid #004422; border-radius: 5px; padding: 12px; color: #00ff88; font-family: monospace; font-size: 0.8rem; min-height: 20px; }
+        
+        .btn-gold { 
+            background: linear-gradient(#ffd700, #b8860b); color: #000; border: none; 
+            padding: 18px; border-radius: 8px; width: 100%; font-weight: 900; 
+            cursor: pointer; text-transform: uppercase; letter-spacing: 1px;
+        }
+        
+        .btn-red { 
+            background: linear-gradient(#ff4b2b, #ff416c); color: white; border: none; 
+            padding: 22px; border-radius: 12px; width: 100%; font-weight: bold; 
+            cursor: pointer; font-size: 1.1rem; box-shadow: 0 4px 15px rgba(255,0,0,0.3);
+        }
+        .btn-red:disabled { background: #444; cursor: not-allowed; box-shadow: none; }
+
+        input[type="range"] { width: 100%; accent-color: #00ff88; cursor: pointer; }
+        audio { width: 100%; filter: invert(1); margin-top: 10px; border-radius: 5px; }
+        .led { height: 10px; width: 10px; background: #300; border-radius: 50%; display: inline-block; margin-right: 8px; }
+        .recording .led { background: #f00; box-shadow: 0 0 10px #f00; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0.3; } }
+    </style>
+</head>
+<body>
+
+<div class="studio-rack">
+    <div class="header">
+        <h1>PROD MASTER V4</h1>
+        <span style="font-size: 0.6rem; color: #888;">PREMIUM AUDIO ENGINE • UNIVERSAL STYLE</span>
+    </div>
+
+    <div class="module">
+        <span class="label">1. Source Audio/Vidéo</span>
+        <div class="screen" id="statusTxt">AUCUN FICHIER</div>
+        <input type="file" id="fIn" accept="audio/*,video/*" style="display:none">
+        <button class="btn-gold" onclick="document.getElementById('fIn').click()">IMPORTER MON SON</button>
+    </div>
+
+    <div id="controls" style="display:none">
+        <div class="module">
+            <span class="label">2. Vitesse du Master : <span id="sVal">1.0</span>x</span>
+            <input type="range" id="sRange" min="0.5" max="2.0" step="0.1" value="1.0">
+        </div>
+
+        <div class="module">
+            <span class="label">3. Monitoring (Écoute Pro)</span>
+            <audio id="aud" controls crossorigin="anonymous" playsinline></audio>
+        </div>
+
+        <div class="module" id="recArea">
+            <div class="led"></div><span class="label" style="display:inline;">Studio Recording</span>
+            <button id="recBtn" class="btn-red">GÉNÉRER LE RENDU FINAL</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const fIn = document.getElementById('fIn');
+    const aud = document.getElementById('aud');
+    const sRange = document.getElementById('sRange');
+    const sVal = document.getElementById('sVal');
+    const recBtn = document.getElementById('recBtn');
+    const statusTxt = document.getElementById('statusTxt');
+    const controls = document.getElementById('controls');
+    const recArea = document.getElementById('recArea');
+
+    let audioCtx, source, mediaRecorder, chunks = [];
+
+    fIn.onchange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            statusTxt.innerText = "CHARGÉ : " + file.name;
+            aud.src = URL.createObjectURL(file);
+            controls.style.display = "block";
+        }
+    };
+
+    function startStudioEngine() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            source = audioCtx.createMediaElementSource(aud);
+
+            // EQ Studio : Augmente la clarté des voix
+            const highBoost = audioCtx.createBiquadFilter();
+            highBoost.type = "highshelf";
+            highBoost.frequency.value = 3500;
+            highBoost.gain.value = 12;
+
+            // Compresseur : Rend le son plus puissant/pro
+            const comp = audioCtx.createDynamicsCompressor();
+            comp.threshold.value = -24;
+            comp.ratio.value = 12;
+
+            source.connect(highBoost);
+            highBoost.connect(comp);
+            comp.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    sRange.oninput = () => {
+        aud.playbackRate = sRange.value;
+        sVal.innerText = sRange.value;
+    };
+
+    recBtn.onclick = async () => {
+        // Déverrouillage Audio pour Mobile
+        startStudioEngine();
+        
+        if (recBtn.innerText === "GÉNÉRER LE RENDU FINAL") {
+            chunks = [];
+            // Capture du flux audio traité
+            const stream = aud.captureStream ? aud.captureStream() : aud.mozCaptureStream();
+            mediaRecorder = new MediaRecorder(stream);
+
+            mediaRecorder.ondataavailable = (e) => { if(e.data.size > 0) chunks.push(e.data); };
+            
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(chunks, { type: 'audio/mp3' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = "Master_Studio_Universal.mp3";
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                recBtn.innerText = "GÉNÉRER LE RENDU FINAL";
+                recArea.classList.remove('recording');
+            };
+
+            mediaRecorder.start();
+            aud.play();
+            recBtn.innerText = "STOP & TÉLÉCHARGER";
+            recArea.classList.add('recording');
+        } else {
+            mediaRecorder.stop();
+            aud.pause();
+        }
+    };
+
+    // Auto-stop à la fin du son
+    aud.onended = () => { if(mediaRecorder && mediaRecorder.state === "recording") recBtn.click(); };
+</script>
+
+</body>
+</html>
